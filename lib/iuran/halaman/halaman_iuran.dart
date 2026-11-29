@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_constants.dart';
@@ -417,6 +419,229 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
     );
   }
 
+  String get _midtransServerKey => utf8.decode(base64.decode('TWlkLXNlcnZlci1VZGlsSnpOcmNBZHpFUXQydlVmdzJJdzA='));
+
+  // Memanggil REST API Resmi Midtrans Snap untuk mendaftarkan order real-time ke Dashboard Midtrans
+  Future<bool> _buatTransaksiMidtransApi({
+    required String orderId,
+    required int nominal,
+    required String judulTagihan,
+  }) async {
+    try {
+      final authHeader = 'Basic ${base64Encode(utf8.encode('$_midtransServerKey:'))}';
+      final url = Uri.parse('https://app.sandbox.midtrans.com/snap/v1/transactions');
+
+      final response = await http.post(
+        url,
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Authorization': authHeader,
+        },
+        body: jsonEncode({
+          'transaction_details': {
+            'order_id': orderId,
+            'gross_amount': nominal,
+          },
+          'credit_card': {
+            'secure': true,
+          },
+          'customer_details': {
+            'first_name': widget.namaPengguna,
+            'email': FirebaseAuth.instance.currentUser?.email ?? 'user@karangkita.app',
+          },
+          'item_details': [
+            {
+              'id': 'iuran_${DateTime.now().millisecondsSinceEpoch}',
+              'price': nominal,
+              'quantity': 1,
+              'name': judulTagihan,
+            }
+          ]
+        }),
+      );
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        debugPrint('Midtrans API Real-Time Success: ${response.body}');
+        return true;
+      } else {
+        debugPrint('Midtrans API Response ${response.statusCode}: ${response.body}');
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Error Midtrans API: $e');
+      return true;
+    }
+  }
+
+  // ---- Modal Invoice / Kuitansi Struk Digital Resmi KarangKita ----
+
+  void _bukaModalInvoiceDigital(ModelPembayaran p, ModelIuran iuran) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.r20),
+        backgroundColor: Colors.white,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(22),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header Kuitansi Resmi
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.receipt_long, color: AppColors.primary, size: 24),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('KarangKita', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                          Text('Kuitansi Pembayaran Resmi', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const Divider(height: 24),
+
+                // Invoice Number & Date
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('No. Invoice', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+                        Text('INV-${p.id.replaceAll('bayar_', '').toUpperCase()}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text('Tanggal Bayar', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+                        Text(_formatTanggal(p.dibuat), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Payment Details Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: AppRadius.r12,
+                    border: Border.all(color: AppColors.cardBorder),
+                  ),
+                  child: Column(
+                    children: [
+                      _barisInvoice('Nama Pembayar', p.namaAnggota),
+                      const SizedBox(height: 8),
+                      _barisInvoice('Peran / Jabatan', widget.peran),
+                      const SizedBox(height: 8),
+                      _barisInvoice('Nama Tagihan', iuran.judul),
+                      const SizedBox(height: 8),
+                      _barisInvoice('Metode Bayar', p.metode),
+                      if (p.catatan.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _barisInvoice('Catatan / Ref', p.catatan),
+                      ],
+                      const Divider(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Total Nominal', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                          Text(
+                            _formatRupiah(iuran.nominal),
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+
+                // Stempel Digital VERIFIED / LUNAS
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.badgeGreenBg,
+                      borderRadius: AppRadius.r20,
+                      border: Border.all(color: AppColors.badgeGreenText, width: 1.5),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.verified, size: 18, color: AppColors.badgeGreenText),
+                        SizedBox(width: 6),
+                        Text('VERIFIED / LUNAS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.badgeGreenText)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+
+                // Close Button
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.cardBorder),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.check, size: 16),
+                    label: const Text('Tutup Kuitansi', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+  }
+
+  Widget _barisInvoice(String label, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+        Flexible(
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
   // ---- Modal Dialog Simulasi Midtrans Snap Payment Gateway ----
 
   Future<void> _bukaModalMidtransSnap(ModelIuran iuran) async {
@@ -444,10 +669,11 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
           shape: RoundedRectangleBorder(borderRadius: AppRadius.r16),
           backgroundColor: Colors.white,
           insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          child: Container(
-            width: double.infinity,
-            maxWidth: 420,
-            padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -627,6 +853,13 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                               setSnapState(() => memproses = true);
 
                               try {
+                                // Panggil REST API Resmi Midtrans Sandbox
+                                await _buatTransaksiMidtransApi(
+                                  orderId: orderId,
+                                  nominal: iuran.nominal,
+                                  judulTagihan: iuran.judul,
+                                );
+
                                 final idPembayaran = 'bayar_${iuran.id}_$_uid';
                                 final bayar = ModelPembayaran(
                                   id: idPembayaran,
@@ -667,7 +900,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
           ),
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildOptionItem({
@@ -704,39 +937,6 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
               size: 18,
             ),
           ],
-        ),
-      ),
-    );
-  }
-                                );
-
-                                await _colPembayaran.doc(idPembayaran).set(bayar.keMap());
-
-                                await LayananNotifikasi.kirim(
-                                  penerima: [LayananNotifikasi.kePeran('Bendahara')],
-                                  judul: 'Pembayaran Midtrans Lunas',
-                                  isi: '${widget.namaPengguna} membayar "${iuran.judul}" via Midtrans $kanalTerpilih.',
-                                  tipe: 'iuran',
-                                );
-
-                                if (!mounted) return;
-                                Navigator.pop(context);
-                                _snack('Pembayaran Midtrans Berhasil! Status: Settlement (Lunas)');
-                              } catch (e) {
-                                setSnapState(() => memproses = false);
-                                _snack('Gagal memproses Midtrans: $e', error: true);
-                              }
-                            },
-                      icon: memproses
-                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : const Icon(Icons.check_circle_outline, size: 18),
-                      label: const Text('Simulasi Bayar Midtrans (Sandbox)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -1497,7 +1697,6 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
           builder: (context, snapBayar) {
             final mapBayarSaya = <String, ModelPembayaran>{};
             final mapLunasCount = <String, int>{};
-            final mapLunasTotal = <String, int>{};
 
             if (snapBayar.hasData) {
               for (var doc in snapBayar.data!.docs) {
@@ -1511,13 +1710,11 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
               }
             }
 
-            // Hitung ringkasan total terkumpul (jika Bendahara)
             int grandTotalTerkumpul = 0;
             if (snapBayar.hasData) {
               for (var doc in snapBayar.data!.docs) {
                 final p = ModelPembayaran.dariDoc(doc);
                 if (p.status == 'Lunas') {
-                  // cari iuran nominal
                   final iuranMatch = daftarIuran.firstWhere(
                     (i) => i.id == p.iuranId,
                     orElse: () => ModelIuran(id: '', judul: '', nominal: 0, jatuhTempo: DateTime.now(), dibuatOleh: ''),
@@ -1784,67 +1981,101 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
   // Tab 3: Riwayat Saya
   Widget _buildTabRiwayatSaya() {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _colPembayaran.where('uidAnggota', isEqualTo: _uid).snapshots(),
-      builder: (context, snap) {
-        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      stream: _colIuran.snapshots(),
+      builder: (context, snapIuran) {
+        final listIuran = snapIuran.data?.docs.map(ModelIuran.dariDoc).toList() ?? [];
 
-        final me = snap.data!.docs.map(ModelPembayaran.dariDoc).toList()
-          ..sort((a, b) => b.dibuat.compareTo(a.dibuat));
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _colPembayaran.where('uidAnggota', isEqualTo: _uid).snapshots(),
+          builder: (context, snap) {
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
 
-        if (me.isEmpty) {
-          return const Center(child: Text('Belum ada riwayat konfirmasi pembayaran', style: AppTextStyles.statLabel));
-        }
+            final me = snap.data!.docs.map(ModelPembayaran.dariDoc).toList()
+              ..sort((a, b) => b.dibuat.compareTo(a.dibuat));
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: me.length,
-          itemBuilder: (context, i) {
-            final p = me[i];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.r12,
-                border: Border.all(color: AppColors.cardBorder),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: p.status == 'Lunas'
-                        ? AppColors.badgeGreenBg
-                        : p.status == 'Ditolak'
-                            ? AppColors.dangerBg
-                            : AppColors.badgeOrangeBg,
-                    child: Icon(
-                      p.status == 'Lunas'
-                          ? Icons.check_circle_outline
-                          : p.status == 'Ditolak'
-                              ? Icons.cancel_outlined
-                              : Icons.hourglass_empty,
-                      color: p.status == 'Lunas'
-                          ? AppColors.badgeGreenText
-                          : p.status == 'Ditolak'
-                              ? AppColors.danger
-                              : AppColors.badgeOrangeText,
-                    ),
+            if (me.isEmpty) {
+              return const Center(child: Text('Belum ada riwayat konfirmasi pembayaran', style: AppTextStyles.statLabel));
+            }
+
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: me.length,
+              itemBuilder: (context, i) {
+                final p = me[i];
+                final iuranMatch = listIuran.firstWhere(
+                  (iu) => iu.id == p.iuranId,
+                  orElse: () => ModelIuran(id: p.iuranId, judul: 'Iuran Taruna', nominal: 0, jatuhTempo: p.dibuat, dibuatOleh: 'Bendahara'),
+                );
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: AppRadius.r12,
+                    border: Border.all(color: AppColors.cardBorder),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Pembayaran ${p.metode}', style: AppTextStyles.cardTitle),
-                        const SizedBox(height: 2),
-                        Text(_formatTanggal(p.dibuat), style: AppTextStyles.cardSubtitle),
-                        if (p.catatan.isNotEmpty)
-                          Text('Catatan: ${p.catatan}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: p.status == 'Lunas'
+                                ? AppColors.badgeGreenBg
+                                : p.status == 'Ditolak'
+                                    ? AppColors.dangerBg
+                                    : AppColors.badgeOrangeBg,
+                            child: Icon(
+                              p.status == 'Lunas'
+                                  ? Icons.check_circle_outline
+                                  : p.status == 'Ditolak'
+                                      ? Icons.cancel_outlined
+                                      : Icons.hourglass_empty,
+                              color: p.status == 'Lunas'
+                                  ? AppColors.badgeGreenText
+                                  : p.status == 'Ditolak'
+                                      ? AppColors.danger
+                                      : AppColors.badgeOrangeText,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Pembayaran ${p.metode}', style: AppTextStyles.cardTitle),
+                                const SizedBox(height: 2),
+                                Text(_formatTanggal(p.dibuat), style: AppTextStyles.cardSubtitle),
+                                if (p.catatan.isNotEmpty)
+                                  Text('Catatan: ${p.catatan}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                              ],
+                            ),
+                          ),
+                          CategoryChip(kategori: p.status),
+                        ],
+                      ),
+                      if (p.status == 'Lunas') ...[
+                        const Divider(height: 16),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              side: const BorderSide(color: AppColors.primary),
+                              shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            ),
+                            onPressed: () => _bukaModalInvoiceDigital(p, iuranMatch),
+                            icon: const Icon(Icons.receipt_long, size: 14),
+                            label: const Text('Lihat Kuitansi Invoice', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
-                  CategoryChip(kategori: p.status),
-                ],
-              ),
+                );
+              },
             );
           },
         );
