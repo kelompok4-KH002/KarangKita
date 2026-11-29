@@ -52,7 +52,7 @@ class _IkonNotifikasiState extends State<IkonNotifikasi> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => HalamanNotifikasi(uid: profil.uid, peran: profil.peran),
+                builder: (_) => HalamanNotifikasi(uid: profil.uid, peran: profil.peran, nama: profil.nama),
               ),
             );
           },

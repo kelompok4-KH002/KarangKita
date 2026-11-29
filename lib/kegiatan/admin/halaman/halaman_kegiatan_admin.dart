@@ -106,6 +106,7 @@ class _HalamanKegiatanAdminState extends State<HalamanKegiatanAdmin> {
         judul: isRapat ? 'Jadwal rapat baru' : 'Agenda baru',
         isi: '"${kegiatan.judul}" • $tglStr • ${kegiatan.lokasi}',
         tipe: 'kegiatan',
+        refId: kegiatan.id,
       );
 
       setState(() {

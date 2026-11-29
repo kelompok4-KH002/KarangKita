@@ -16,10 +16,17 @@ class HalamanIuran extends StatefulWidget {
   final String namaPengguna;
   final String peran;
 
+  // Diisi saat dibuka dari notifikasi: 'tagihan' | 'verifikasi' | 'riwayat'
+  final String? tujuan;
+  // ID tagihan (untuk 'tagihan') atau ID pembayaran (untuk 'verifikasi'/'riwayat')
+  final String? refId;
+
   const HalamanIuran({
     super.key,
     required this.namaPengguna,
     required this.peran,
+    this.tujuan,
+    this.refId,
   });
 
   @override
@@ -44,7 +51,104 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: _isBendaharaAtauKetua ? 3 : 2, vsync: this);
+    final jumlahTab = _isBendaharaAtauKetua ? 3 : 2;
+    var tabAwal = 0;
+    if (widget.tujuan == 'verifikasi' && _isBendaharaAtauKetua) tabAwal = 1;
+    if (widget.tujuan == 'riwayat') tabAwal = jumlahTab - 1;
+    _tabController = TabController(length: jumlahTab, vsync: this, initialIndex: tabAwal);
+
+    // Dibuka dari notifikasi: tampilkan data yang dimaksud
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bukaDariNotifikasi());
+  }
+
+  // Buka data spesifik yang dituju notifikasi
+  Future<void> _bukaDariNotifikasi() async {
+    final tujuan = widget.tujuan;
+    final id = widget.refId;
+    if (tujuan == null || id == null || id.isEmpty) return;
+
+    try {
+      if (tujuan == 'tagihan') {
+        final doc = await _colIuran.doc(id).get();
+        if (!mounted) return;
+        if (!doc.exists) {
+          _snack('Tagihan ini sudah tidak tersedia');
+          return;
+        }
+        if (_isBendahara) return; // Bendahara pembuat tagihan tidak perlu membayar
+        final sudahBayar = await _colPembayaran.doc('bayar_${id}_$_uid').get();
+        if (!mounted) return;
+        if (sudahBayar.exists) {
+          _snack('Anda sudah mengajukan pembayaran untuk tagihan ini');
+          return;
+        }
+        await _tampilkanFormBayar(ModelIuran.dariDoc(doc));
+        return;
+      }
+
+      final doc = await _colPembayaran.doc(id).get();
+      if (!mounted) return;
+      if (!doc.exists) {
+        _snack('Data pembayaran ini sudah tidak tersedia');
+        return;
+      }
+      await _dialogPembayaran(
+        ModelPembayaran.dariDoc(doc),
+        bisaVerifikasi: tujuan == 'verifikasi' && _isBendaharaAtauKetua,
+      );
+    } catch (e) {
+      _snack('Gagal membuka data iuran, periksa koneksi internet', error: true);
+    }
+  }
+
+  // Rincian satu pembayaran. Bendahara/Ketua bisa langsung menyetujui atau menolak.
+  Future<void> _dialogPembayaran(ModelPembayaran p, {required bool bisaVerifikasi}) {
+    return showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.r16),
+        title: const Text('Pembayaran Iuran', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(p.namaAnggota, style: AppTextStyles.cardTitle),
+            const SizedBox(height: 6),
+            Text('Metode: ${p.metode}', style: AppTextStyles.cardSubtitle),
+            Text('Status: ${p.status}', style: AppTextStyles.cardSubtitle),
+            if (p.catatan.isNotEmpty) Text('Catatan: ${p.catatan}', style: AppTextStyles.cardSubtitle),
+            if (p.buktiUrl.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => _lihatBuktiFoto(p.buktiUrl),
+                icon: const Icon(Icons.image_outlined, size: 18),
+                label: const Text('Lihat bukti transfer'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup', style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          if (bisaVerifikasi && p.status == 'Menunggu') ...[
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _verifikasiPembayaran(p, 'Ditolak');
+              },
+              child: const Text('Tolak', style: TextStyle(color: AppColors.danger)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _verifikasiPembayaran(p, 'Lunas');
+              },
+              child: const Text('Lunas'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -202,6 +306,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                             judul: 'Tagihan iuran baru',
                             isi: 'Tagihan "${tagihanBaru.judul}" sebesar ${_formatRupiah(nominal)} telah dibuat.',
                             tipe: 'iuran',
+                            refId: tagihanBaru.id,
                           );
 
                           _snack('Tagihan iuran berhasil dibuat');
@@ -738,6 +843,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                             judul: 'Pembayaran iuran baru',
                             isi: '${widget.namaPengguna} mengajukan konfirmasi pembayaran "${iuran.judul}".',
                             tipe: 'iuran',
+                            refId: idPembayaran,
                           );
 
                           if (mounted) Navigator.pop(context);
@@ -820,6 +926,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
             ? 'Pembayaran iuran Anda (${p.metode}) telah diverifikasi Lunas.'
             : 'Pembayaran iuran Anda ditolak. Alasan: $catatanTolak',
         tipe: 'iuran',
+        refId: p.id,
       );
 
       _snack(status == 'Lunas' ? 'Pembayaran diverifikasi Lunas' : 'Pembayaran ditolak');

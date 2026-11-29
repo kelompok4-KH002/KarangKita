@@ -49,6 +49,31 @@ class _HalamanAnggotaAdminState extends State<HalamanAnggotaAdmin> {
     super.initState();
     _daftarAnggota = [];
     _muatUserFirestore();
+    NavigasiNotifikasi.anggotaDibuka.addListener(_bukaAnggotaDariNotifikasi);
+  }
+
+  // Dari notifikasi: tampilkan anggota yang dimaksud.
+  // Ketua yang menerima pendaftaran baru langsung dibuka dialog persetujuannya,
+  // selain itu daftar disaring ke nama anggota tersebut.
+  void _bukaAnggotaDariNotifikasi() {
+    final uid = NavigasiNotifikasi.anggotaDibuka.value;
+    if (uid == null || uid.isEmpty) return;
+    if (_sedangMemuat) return; // dipanggil lagi otomatis setelah data selesai dimuat
+    NavigasiNotifikasi.anggotaDibuka.value = null; // reset
+
+    final idx = _daftarAnggota.indexWhere((a) => a.id == uid);
+    if (idx == -1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Anggota ini sudah tidak tersedia')),
+      );
+      return;
+    }
+    final item = _daftarAnggota[idx];
+    if (_isKetuaOrAdmin && !item.disetujui) {
+      _bukaModalForm(item);
+    } else {
+      setState(() => _searchController.text = item.nama);
+    }
   }
 
   void _sinkronkanKontak() async {
@@ -107,6 +132,7 @@ class _HalamanAnggotaAdminState extends State<HalamanAnggotaAdmin> {
 
   @override
   void dispose() {
+    NavigasiNotifikasi.anggotaDibuka.removeListener(_bukaAnggotaDariNotifikasi);
     _searchController.dispose();
     super.dispose();
   }
@@ -164,6 +190,7 @@ class _HalamanAnggotaAdminState extends State<HalamanAnggotaAdmin> {
           _daftarAnggota = cloudList;
           _sedangMemuat = false;
         });
+        _bukaAnggotaDariNotifikasi();
       }
     } catch (e) {
       if (mounted) {
@@ -322,12 +349,14 @@ class _HalamanAnggotaAdminState extends State<HalamanAnggotaAdmin> {
               judul: 'Anda ditetapkan sebagai Ketua',
               isi: '${pemegang.nama} menyerahkan jabatan Ketua kepada Anda.',
               tipe: 'jabatan',
+              refId: item.id,
             );
             await LayananNotifikasi.kirim(
               penerima: [LayananNotifikasi.keUid(pemegang.id)],
               judul: 'Jabatan Anda berubah',
               isi: 'Anda kini menjabat sebagai Pengurus.',
               tipe: 'jabatan',
+              refId: pemegang.id,
             );
 
             if (!mounted) return;
@@ -362,6 +391,7 @@ class _HalamanAnggotaAdminState extends State<HalamanAnggotaAdmin> {
           judul: 'Jabatan Anda berubah',
           isi: 'Jabatan Anda kini: ${item.jabatan}.',
           tipe: 'jabatan',
+          refId: item.id,
         );
       }
 
@@ -403,6 +433,7 @@ class _HalamanAnggotaAdminState extends State<HalamanAnggotaAdmin> {
         judul: 'Akun Anda disetujui',
         isi: 'Pendaftaran Anda sebagai ${item.jabatan} telah disetujui. Silakan masuk ke aplikasi.',
         tipe: 'anggota',
+        refId: item.id,
       );
 
       final updated = ModelAnggotaAdmin(
