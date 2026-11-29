@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_constants.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -88,6 +89,63 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
       return clean.substring(0, 14);
     }
     return clean;
+  }
+
+  // ---- Export Laporan Rekapitulasi Iuran ke Excel (CSV) ----
+
+  Future<void> _unduhLaporanExcelCsv() async {
+    try {
+      final snapBayar = await _colPembayaran.get();
+      final snapIuran = await _colIuran.get();
+
+      final listIuran = snapIuran.docs
+          .where((d) => d.id != 'pengaturan_rekening')
+          .map(ModelIuran.dariDoc)
+          .toList();
+
+      final listBayar = snapBayar.docs.map(ModelPembayaran.dariDoc).toList();
+      final lunasList = listBayar.where((p) => p.status == 'Lunas').toList();
+
+      if (lunasList.isEmpty) {
+        _snack('Belum ada data pembayaran lunas untuk diunduh', error: true);
+        return;
+      }
+
+      final buffer = StringBuffer();
+      buffer.writeln('No,Nama Anggota,Judul Tagihan,Nominal,Metode Pembayaran,Tanggal Bayar,Status,Catatan / Order ID');
+
+      for (int i = 0; i < lunasList.length; i++) {
+        final p = lunasList[i];
+        final iuranMatch = listIuran.firstWhere(
+          (iu) => iu.id == p.iuranId,
+          orElse: () => ModelIuran(id: p.iuranId, judul: 'Iuran Taruna', nominal: 0, jatuhTempo: p.dibuat, dibuatOleh: 'Bendahara'),
+        );
+
+        final no = i + 1;
+        final nama = '"${p.namaAnggota.replaceAll('"', '""')}"';
+        final judul = '"${iuranMatch.judul.replaceAll('"', '""')}"';
+        final nominal = iuranMatch.nominal;
+        final metode = '"${p.metode.replaceAll('"', '""')}"';
+        final tgl = '"${_formatTanggal(p.dibuat)}"';
+        final status = '"${p.status}"';
+        final catatan = '"${p.catatan.replaceAll('"', '""')}"';
+
+        buffer.writeln('$no,$nama,$judul,$nominal,$metode,$tgl,$status,$catatan');
+      }
+
+      final csvString = buffer.toString();
+      final dataUri = Uri.parse('data:text/csv;charset=utf-8,' + Uri.encodeComponent(csvString));
+
+      if (await canLaunchUrl(dataUri)) {
+        await launchUrl(dataUri);
+        _snack('Laporan Excel (CSV) berhasil diunduh!');
+      } else {
+        Clipboard.setData(ClipboardData(text: csvString));
+        _snack('Laporan CSV disalin ke Clipboard (Dapat ditempel di Excel)');
+      }
+    } catch (e) {
+      _snack('Gagal mengunduh laporan: $e', error: true);
+    }
   }
 
   // ---- Form Buat Tagihan Iuran Baru (Bendahara / Ketua) ----
@@ -638,8 +696,9 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
           ),
         ),
       ),
-    ));
-  }
+    ),
+  );
+}
 
   Widget _barisInvoice(String label, String value) {
     return Row(
@@ -916,8 +975,9 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
           ),
         ),
       ),
-    ));
-  }
+    ),
+  );
+}
 
   Widget _buildOptionItem({
     required String title,
@@ -961,8 +1021,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
   // ---- Form Pembayaran Iuran (Anggota) ----
 
   Future<void> _tampilkanFormBayar(ModelIuran iuran) async {
-    String metode = 'Transfer';
-    XFile? fileFoto;
+    String metode = 'Midtrans';
     final catatanCtrl = TextEditingController();
     bool mengunggah = false;
 
@@ -990,7 +1049,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                 Text(iuran.judul, style: AppTextStyles.cardSubtitle),
                 const SizedBox(height: 12),
 
-                // Card Highlighting Nominal Tagihan (Besar & Jelas seperti Patungan)
+                // Card Highlighting Nominal Tagihan
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1024,38 +1083,25 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                   children: [
                     Expanded(
                       child: ChoiceChip(
-                        label: const Center(child: Text('Transfer', style: TextStyle(fontSize: 11))),
-                        selected: metode == 'Transfer',
-                        onSelected: mengunggah ? null : (_) => setModalState(() => metode = 'Transfer'),
-                        selectedColor: AppColors.primary,
-                        labelStyle: TextStyle(
-                          color: metode == 'Transfer' ? AppColors.textWhite : AppColors.textSecondary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: ChoiceChip(
-                        label: const Center(child: Text('Tunai', style: TextStyle(fontSize: 11))),
-                        selected: metode == 'Tunai',
-                        onSelected: mengunggah ? null : (_) => setModalState(() => metode = 'Tunai'),
-                        selectedColor: AppColors.primary,
-                        labelStyle: TextStyle(
-                          color: metode == 'Tunai' ? AppColors.textWhite : AppColors.textSecondary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: ChoiceChip(
-                        label: const Center(child: Text('Midtrans', style: TextStyle(fontSize: 11))),
+                        label: const Center(child: Text('Midtrans Gateway', style: TextStyle(fontSize: 12))),
                         selected: metode == 'Midtrans',
                         onSelected: mengunggah ? null : (_) => setModalState(() => metode = 'Midtrans'),
                         selectedColor: const Color(0xFF0052CC),
                         labelStyle: TextStyle(
                           color: metode == 'Midtrans' ? AppColors.textWhite : AppColors.textSecondary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Center(child: Text('Tunai', style: TextStyle(fontSize: 12))),
+                        selected: metode == 'Tunai',
+                        onSelected: mengunggah ? null : (_) => setModalState(() => metode = 'Tunai'),
+                        selectedColor: AppColors.primary,
+                        labelStyle: TextStyle(
+                          color: metode == 'Tunai' ? AppColors.textWhite : AppColors.textSecondary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -1123,155 +1169,6 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                     ),
                   ),
                   const SizedBox(height: 14),
-                ] else if (metode == 'Transfer') ...[
-                  // Card Informasi Rekening & QRIS Tujuan Transfer Dinamis dari Firestore
-                  StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                    stream: _colIuran.doc('pengaturan_rekening').snapshots(),
-                    builder: (context, snapRek) {
-                      final dRek = snapRek.data?.data() ?? {};
-                      final bankPenyedia = (dRek['namaPenyedia'] ?? 'BCA').toString();
-                      final noRek = (dRek['nomorRekening'] ?? '85714471028').toString();
-                      final atasNama = (dRek['atasNama'] ?? 'Bendahara Karang Taruna').toString();
-                      final ketTambahan = (dRek['keterangan'] ?? 'DANA / OVO: 085714471028').toString();
-                      final qrisUrl = (dRek['qrisUrl'] ?? '').toString();
-
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
-                          borderRadius: AppRadius.r10,
-                          border: Border.all(color: AppColors.cardBorder),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.account_balance_outlined, size: 18, color: AppColors.primary),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text('Rekening & QRIS Tujuan ($bankPenyedia)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary)),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-
-                            // Foto QRIS jika diunggah oleh Bendahara
-                            if (qrisUrl.isNotEmpty) ...[
-                              Center(
-                                child: GestureDetector(
-                                  onTap: () => _lihatBuktiFoto(qrisUrl),
-                                  child: Container(
-                                    height: 140,
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: AppRadius.r10,
-                                      border: Border.all(color: AppColors.cardBorder),
-                                    ),
-                                    child: ClipRRect(
-                                      borderRadius: AppRadius.r10,
-                                      child: Image.network(qrisUrl, fit: BoxFit.contain),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Center(
-                                child: Text('Ketuk gambar QRIS untuk memperbesar / scan', style: TextStyle(fontSize: 10, color: AppColors.textMuted, fontStyle: FontStyle.italic)),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('$bankPenyedia: $noRek', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                      if (ketTambahan.isNotEmpty)
-                                        Text(ketTambahan, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                      Text('A.n: $atasNama', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                                    ],
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: () {
-                                    Clipboard.setData(ClipboardData(text: noRek));
-                                    _snack('Nomor rekening disalin');
-                                  },
-                                  borderRadius: AppRadius.r8,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary,
-                                      borderRadius: AppRadius.r8,
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.copy, size: 12, color: AppColors.textWhite),
-                                        SizedBox(width: 4),
-                                        Text('Salin', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textWhite)),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Silakan transfer sesuai nominal iuran di atas, lalu unggah bukti transfer di bawah ini.',
-                              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 14),
-
-                  Text('Bukti Transfer (JPG/PNG, Maks 5 MB)', style: AppTextStyles.inputLabel),
-                  const SizedBox(height: 6),
-                  InkWell(
-                    onTap: mengunggah
-                        ? null
-                        : () async {
-                            final picker = ImagePicker();
-                            final img = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
-                            if (img != null) {
-                              setModalState(() => fileFoto = img);
-                            }
-                          },
-                    child: Container(
-                      width: double.infinity,
-                      height: 120,
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        border: Border.all(color: AppColors.cardBorder),
-                        borderRadius: AppRadius.r10,
-                      ),
-                      child: fileFoto != null
-                          ? Center(
-                              child: Text(
-                                'Terpilih: ${fileFoto!.name}',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
-                              ),
-                            )
-                          : const Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.cloud_upload_outlined, size: 32, color: AppColors.primary),
-                                SizedBox(height: 6),
-                                Text('Ketuk untuk unggah foto bukti transfer', style: AppTextStyles.cardSubtitle),
-                              ],
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                 ] else if (metode == 'Tunai') ...[
                   // Card Penjelasan Pembayaran Tunai
                   Container(
@@ -1311,89 +1208,71 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                     ),
                   ),
                   const SizedBox(height: 14),
-                ],
-                Text('Catatan / Keterangan (Opsional)', style: AppTextStyles.inputLabel),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: catatanCtrl,
-                  enabled: !mengunggah,
-                  decoration: InputDecoration(
-                    hintText: 'Contoh: Sudah mentransfer via DANA / Bayar via Mas Bendahara',
-                    border: OutlineInputBorder(borderRadius: AppRadius.r10),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                if (mengunggah)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(12.0),
-                      child: CircularProgressIndicator(),
+                  Text('Catatan / Keterangan (Opsional)', style: AppTextStyles.inputLabel),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: catatanCtrl,
+                    enabled: !mengunggah,
+                    decoration: InputDecoration(
+                      hintText: 'Contoh: Bayar via Mas Bendahara',
+                      border: OutlineInputBorder(borderRadius: AppRadius.r10),
                     ),
-                  )
-                else
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: AppColors.textWhite,
-                        shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
+                  ),
+                  const SizedBox(height: 20),
+                  if (mengunggah)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(12.0),
+                        child: CircularProgressIndicator(),
                       ),
-                      onPressed: () async {
-                        if (metode == 'Transfer' && fileFoto == null) {
-                          _snack('Silakan pilih foto bukti transfer terlebih dahulu!', error: true);
-                          return;
-                        }
+                    )
+                  else
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.textWhite,
+                          shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
+                        ),
+                        onPressed: () async {
+                          setModalState(() => mengunggah = true);
 
-                        setModalState(() => mengunggah = true);
+                          try {
+                            final idPembayaran = 'bayar_${iuran.id}_$_uid';
+                            final bayar = ModelPembayaran(
+                              id: idPembayaran,
+                              iuranId: iuran.id,
+                              uidAnggota: _uid,
+                              namaAnggota: widget.namaPengguna,
+                              metode: 'Tunai',
+                              buktiUrl: '',
+                              status: 'Menunggu',
+                              catatan: catatanCtrl.text.trim(),
+                            );
 
-                        String buktiUrl = '';
-                        if (metode == 'Transfer' && fileFoto != null) {
-                          final res = await LayananCloudinary.unggahGambar(fileFoto!);
-                          if (res != null) {
-                            buktiUrl = res['secure_url'] ?? '';
-                          } else {
+                            await _colPembayaran.doc(idPembayaran).set(bayar.keMap());
+
+                            await LayananNotifikasi.kirim(
+                              penerima: [LayananNotifikasi.kePeran('Bendahara')],
+                              judul: 'Pembayaran iuran baru',
+                              isi: '${widget.namaPengguna} mengajukan konfirmasi pembayaran "${iuran.judul}".',
+                              tipe: 'iuran',
+                            );
+
+                            if (mounted) Navigator.pop(context);
+                            _snack('Konfirmasi pembayaran tunai dikirim ke Bendahara');
+                          } catch (e) {
                             setModalState(() => mengunggah = false);
-                            _snack('Gagal mengunggah foto bukti ke Cloudinary', error: true);
-                            return;
+                            _snack('Gagal menyimpan konfirmasi pembayaran: $e', error: true);
                           }
-                        }
-
-                        try {
-                          final idPembayaran = 'bayar_${iuran.id}_$_uid';
-                          final bayar = ModelPembayaran(
-                            id: idPembayaran,
-                            iuranId: iuran.id,
-                            uidAnggota: _uid,
-                            namaAnggota: widget.namaPengguna,
-                            metode: metode,
-                            buktiUrl: buktiUrl,
-                            status: 'Menunggu',
-                            catatan: catatanCtrl.text.trim(),
-                          );
-
-                          await _colPembayaran.doc(idPembayaran).set(bayar.keMap());
-
-                          // Notifikasi ke Bendahara
-                          await LayananNotifikasi.kirim(
-                            penerima: [LayananNotifikasi.kePeran('Bendahara')],
-                            judul: 'Pembayaran iuran baru',
-                            isi: '${widget.namaPengguna} mengajukan konfirmasi pembayaran "${iuran.judul}".',
-                            tipe: 'iuran',
-                          );
-
-                          if (mounted) Navigator.pop(context);
-                          _snack('Konfirmasi pembayaran dikirim ke Bendahara');
-                        } catch (e) {
-                          setModalState(() => mengunggah = false);
-                          _snack('Gagal menyimpan konfirmasi pembayaran: $e', error: true);
-                        }
-                      },
-                      icon: const Icon(Icons.send_outlined, size: 18),
-                      label: const Text('Kirim Pembayaran', style: AppTextStyles.buttonPrimary),
+                        },
+                        icon: const Icon(Icons.send_outlined, size: 18),
+                        label: const Text('Kirim Pembayaran', style: AppTextStyles.buttonPrimary),
+                      ),
                     ),
-                  ),
+                ],
               ],
             ),
           ),
@@ -1771,18 +1650,21 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                             ],
                           ),
                         ),
-                        if (_isBendahara) ...[
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primary,
-                              side: const BorderSide(color: AppColors.primary),
+                        if (_isBendaharaAtauKetua) ...[
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF16A34A),
+                              foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              elevation: 0,
                             ),
-                            onPressed: _tampilkanFormPengaturanRekeningQris,
-                            icon: const Icon(Icons.qr_code_scanner, size: 16),
-                            label: const Text('Atur QRIS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                            onPressed: _unduhLaporanExcelCsv,
+                            icon: const Icon(Icons.table_chart_outlined, size: 16),
+                            label: const Text('Unduh Excel', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                           ),
+                        ],
+                        if (_isBendahara) ...[
                           const SizedBox(width: 4),
                           IconButton(
                             icon: const Icon(Icons.cleaning_services_outlined, size: 18, color: AppColors.danger),
