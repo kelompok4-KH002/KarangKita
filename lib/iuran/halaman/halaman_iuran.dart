@@ -82,6 +82,14 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
     return '${date.day} $bln ${date.year}';
   }
 
+  String _formatShortInvoiceId(String rawId) {
+    final clean = rawId.replaceAll('bayar_', '').toUpperCase();
+    if (clean.length > 14) {
+      return clean.substring(0, 14);
+    }
+    return clean;
+  }
+
   // ---- Form Buat Tagihan Iuran Baru (Bendahara / Ketua) ----
 
   Future<void> _tampilkanFormBuatTagihan() async {
@@ -525,13 +533,21 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('No. Invoice', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
-                        Text('INV-${p.id.replaceAll('bayar_', '').toUpperCase()}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('No. Invoice', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+                          Text(
+                            'INV-${_formatShortInvoiceId(p.id)}',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 12),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
