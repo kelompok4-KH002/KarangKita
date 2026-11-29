@@ -20,6 +20,7 @@ import 'halaman_anggota_admin.dart';
 import 'halaman_galeri_admin.dart';
 import '../../../usulan/halaman/halaman_usulan.dart';
 import '../../../pengurus/halaman/halaman_panel_pengurus.dart';
+import '../../../notifikasi/layanan/layanan_notifikasi.dart';
 
 // Container Utama Admin dengan BottomNavigationBar & Navigation Drawer
 class HalamanBerandaAdmin extends StatefulWidget {
@@ -48,6 +49,21 @@ class _HalamanBerandaAdminState extends State<HalamanBerandaAdmin> {
     _namaPenggunaReal = widget.namaPengguna;
     _peranReal = widget.peran;
     _muatProfilUserRealtime();
+    NavigasiNotifikasi.tabTujuan.addListener(_pindahTabDariNotifikasi);
+  }
+
+  @override
+  void dispose() {
+    NavigasiNotifikasi.tabTujuan.removeListener(_pindahTabDariNotifikasi);
+    super.dispose();
+  }
+
+  // Dipanggil saat notifikasi dipencet: pindah ke tab yang dituju
+  void _pindahTabDariNotifikasi() {
+    final tab = NavigasiNotifikasi.tabTujuan.value;
+    if (tab == null) return;
+    NavigasiNotifikasi.tabTujuan.value = null; // reset supaya bisa dipakai lagi
+    if (mounted) setState(() => _currentIndex = tab);
   }
 
   // Muat data profil user yang sedang login murni secara real-time dari Cloud Firestore

@@ -200,6 +200,7 @@ class LayananAutentikasi {
             judul: 'Pendaftaran pengurus baru',
             isi: '$nama mendaftar sebagai Pengurus dan menunggu persetujuan (ACC) Anda.',
             tipe: 'anggota',
+            refId: cred.user!.uid,
           );
         } else {
           await LayananNotifikasi.kirim(
@@ -207,6 +208,7 @@ class LayananAutentikasi {
             judul: 'Anggota baru bergabung',
             isi: '$nama bergabung sebagai $peranString.',
             tipe: 'anggota',
+            refId: cred.user!.uid,
           );
         }
       }

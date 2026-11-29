@@ -115,6 +115,7 @@ class _HalamanJadwalAdminState extends State<HalamanJadwalAdmin> {
         judul: isRapat ? 'Jadwal rapat baru' : 'Agenda baru',
         isi: '"${jadwal.judul}" • $tglStr • ${jadwal.lokasi}',
         tipe: 'kegiatan',
+        refId: jadwal.id,
       );
 
       setState(() {

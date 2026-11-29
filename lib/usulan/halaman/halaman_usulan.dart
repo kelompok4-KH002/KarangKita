@@ -29,6 +29,40 @@ class _HalamanUsulanState extends State<HalamanUsulan> {
 
   String _filterTerpilih = 'Semua';
 
+
+  @override
+  void initState() {
+    super.initState();
+    NavigasiNotifikasi.usulanDibuka.addListener(_bukaUsulanDariNotifikasi);
+    // Kalau halaman ini baru dibuat karena pindah tab dari notifikasi
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bukaUsulanDariNotifikasi());
+  }
+
+  @override
+  void dispose() {
+    NavigasiNotifikasi.usulanDibuka.removeListener(_bukaUsulanDariNotifikasi);
+    super.dispose();
+  }
+
+  // Buka detail usulan yang dituju notifikasi
+  Future<void> _bukaUsulanDariNotifikasi() async {
+    final id = NavigasiNotifikasi.usulanDibuka.value;
+    if (id == null || id.isEmpty) return;
+    NavigasiNotifikasi.usulanDibuka.value = null; // reset
+
+    try {
+      final doc = await _col.doc(id).get();
+      if (!mounted) return;
+      if (!doc.exists) {
+        _snack('Usulan ini sudah tidak tersedia');
+        return;
+      }
+      _lihatDetail(ModelUsulan.dariDoc(doc));
+    } catch (e) {
+      _snack(_pesanError(e), error: true);
+    }
+  }
+
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
   bool get _isSekretaris => widget.peran == 'Sekretaris';
   bool get _isKetua => AppConstants.bolehKelolaKeanggotaan(widget.peran);
@@ -70,6 +104,7 @@ class _HalamanUsulanState extends State<HalamanUsulan> {
         judul: 'Usulan kegiatan baru',
         isi: '${widget.namaPengguna} mengusulkan "${hasil.judul}".',
         tipe: 'usulan',
+        refId: hasil.id,
       );
       _snack('Usulan berhasil dikirim ke Sekretaris');
     } catch (e) {
@@ -155,6 +190,7 @@ class _HalamanUsulanState extends State<HalamanUsulan> {
         judul: 'Usulan kegiatan diteruskan',
         isi: '${widget.namaPengguna} meneruskan usulan "${u.judul}" untuk disetujui.',
         tipe: 'usulan',
+        refId: u.id,
       );
 
       await LayananNotifikasi.kirim(
@@ -162,6 +198,7 @@ class _HalamanUsulanState extends State<HalamanUsulan> {
         judul: 'Usulan Anda diteruskan',
         isi: '"${u.judul}" telah ditinjau Sekretaris dan diteruskan ke Ketua.',
         tipe: 'usulan',
+        refId: u.id,
       );
 
       _snack('Usulan berhasil diteruskan ke Ketua');
@@ -217,6 +254,7 @@ class _HalamanUsulanState extends State<HalamanUsulan> {
         judul: 'Usulan Anda disetujui',
         isi: '"${u.judul}" disetujui oleh ${widget.namaPengguna} dan masuk ke daftar kegiatan.',
         tipe: 'usulan',
+        refId: u.id,
       );
       _snack('Usulan disetujui dan ditambahkan ke daftar kegiatan');
     } catch (e) {
@@ -245,6 +283,7 @@ class _HalamanUsulanState extends State<HalamanUsulan> {
         judul: 'Usulan Anda ditolak',
         isi: '"${u.judul}" ditolak. Alasan: $alasan',
         tipe: 'usulan',
+        refId: u.id,
       );
       _snack('Usulan ditolak');
     } catch (e) {
