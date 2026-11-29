@@ -240,8 +240,19 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
       final csvString = buffer.toString();
       final dataUri = Uri.parse('data:text/csv;charset=utf-8,' + Uri.encodeComponent(csvString));
 
-      if (await canLaunchUrl(dataUri)) {
-        await launchUrl(dataUri);
+      bool berhasil = false;
+      try {
+        berhasil = await launchUrl(
+          dataUri,
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        try {
+          berhasil = await launchUrl(dataUri);
+        } catch (_) {}
+      }
+
+      if (berhasil) {
         _snack('Laporan Excel (CSV) berhasil diunduh!');
       } else {
         Clipboard.setData(ClipboardData(text: csvString));
