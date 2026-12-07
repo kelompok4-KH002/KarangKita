@@ -47,4 +47,12 @@ class LayananPatungan {
   static Future<void> ubahStatusAktif(String id, bool aktif) async {
     await _col.doc(id).update({'aktif': aktif});
   }
+
+  // Tambah nominal terkumpul secara otomatis & atomic (saat donatur menyumbang via Midtrans)
+  static Future<void> tambahTerkumpulOtomatis(String id, int nominalDonasi) async {
+    if (id.isEmpty || nominalDonasi <= 0) return;
+    await _col.doc(id).update({
+      'terkumpul': FieldValue.increment(nominalDonasi),
+    });
+  }
 }
