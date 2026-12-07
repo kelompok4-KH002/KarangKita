@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,7 +11,6 @@ import '../../kegiatan/admin/halaman/halaman_detail_kegiatan.dart';
 import '../../kegiatan/admin/komponen/komponen_kegiatan_admin.dart';
 import '../../kegiatan/anggota/halaman/galeri_pages.dart';
 import '../../kegiatan/anggota/layanan/kegiatan_service.dart';
-import '../../notifikasi/layanan/layanan_notifikasi.dart';
 import '../../patungan/layanan/layanan_patungan.dart';
 import '../../patungan/model/model_patungan.dart';
 
@@ -266,205 +264,6 @@ class HalamanBerandaTamu extends StatelessWidget {
     );
   }
 
-  Future<void> _bukaModalSumbangPatungan(BuildContext context, ModelPatungan item) async {
-    // Jika warga melihat sebagai Tamu (belum login), buat sesi tamu otomatis di background
-    if (FirebaseAuth.instance.currentUser == null) {
-      try {
-        await FirebaseAuth.instance.signInAnonymously();
-      } catch (e) {
-        debugPrint('Sign in anonymously: $e');
-      }
-    }
-
-    int nominalPilihan = 20000;
-    final nominalCtrl = TextEditingController(text: '20000');
-    String kanalTerpilih = 'GoPay QRIS';
-    bool memproses = false;
-
-    final Map<String, String> noKanal = {
-      'GoPay QRIS': 'qris_patungan_85714471028',
-      'GoPay / GoPay Later': 'gopay_patungan_85714471028',
-      'BCA Virtual Account': '8830185714471028',
-      'Mandiri Bill Payment': '8930185714471028',
-      'BRI Virtual Account': '9930185714471028',
-      'ShopeePay': 'shopeepay_patungan_85714471028',
-    };
-
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSnapState) {
-          return Dialog(
-            shape: RoundedRectangleBorder(borderRadius: AppRadius.r16),
-            backgroundColor: Colors.white,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Header Brand KarangKita
-                      Row(
-                        children: [
-                          const Text(
-                            'Sumbang Patungan Instan',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
-                            onPressed: memproses ? null : () => Navigator.pop(ctx),
-                          ),
-                        ],
-                      ),
-                      Text(item.judul, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                      const SizedBox(height: 12),
-
-                      // Pilihan Nominal Cepat
-                      const Text('Pilih / Isi Nominal Donasi (Rp)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [10000, 20000, 50000, 100000].map((n) {
-                          final bool selected = nominalPilihan == n;
-                          return ChoiceChip(
-                            label: Text(_formatRupiah(n), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: selected ? Colors.white : AppColors.primary)),
-                            selected: selected,
-                            selectedColor: AppColors.primary,
-                            onSelected: memproses
-                                ? null
-                                : (_) {
-                                    setSnapState(() {
-                                      nominalPilihan = n;
-                                      nominalCtrl.text = n.toString();
-                                    });
-                                  },
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: nominalCtrl,
-                        keyboardType: TextInputType.number,
-                        enabled: !memproses,
-                        decoration: InputDecoration(
-                          prefixText: 'Rp ',
-                          hintText: 'Isi nominal bebas',
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(borderRadius: AppRadius.r10),
-                        ),
-                        onChanged: (val) {
-                          final parsed = int.tryParse(val.trim()) ?? 0;
-                          setSnapState(() => nominalPilihan = parsed);
-                        },
-                      ),
-                      const SizedBox(height: 14),
-
-                      const Text('Pilih Metode Midtrans Snap', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-
-                      DropdownButtonFormField<String>(
-                        value: kanalTerpilih,
-                        decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(borderRadius: AppRadius.r10),
-                        ),
-                        items: noKanal.keys
-                            .map((k) => DropdownMenuItem(value: k, child: Text(k, style: const TextStyle(fontSize: 12))))
-                            .toList(),
-                        onChanged: memproses ? null : (val) {
-                          if (val != null) setSnapState(() => kanalTerpilih = val);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Selected Channel Details
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF0F9FF),
-                          borderRadius: AppRadius.r10,
-                          border: Border.all(color: const Color(0xFFBAE6FD)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Metode: $kanalTerpilih', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0369A1))),
-                            const SizedBox(height: 4),
-                            Text('Kode/VA: ${noKanal[kanalTerpilih]}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 2),
-                            const Text('Otomatis menambah saldo terkumpul & progress bar secara real-time.', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-
-                      // Button Process Payment
-                      SizedBox(
-                        width: double.infinity,
-                        height: 46,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF16A34A),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
-                            elevation: 0,
-                          ),
-                          onPressed: memproses || nominalPilihan <= 0
-                              ? null
-                              : () async {
-                                  setSnapState(() => memproses = true);
-
-                                  try {
-                                    await LayananPatungan.tambahTerkumpulOtomatis(item.id, nominalPilihan);
-
-                                    await LayananNotifikasi.kirim(
-                                      penerima: [LayananNotifikasi.kePeran('Bendahara')],
-                                      judul: 'Sumbangan Patungan Masuk',
-                                      isi: 'Sumbangan ${_formatRupiah(nominalPilihan)} diterima untuk "${item.judul}" via Midtrans $kanalTerpilih.',
-                                      tipe: 'iuran',
-                                    );
-
-                                    if (!ctx.mounted) return;
-                                    Navigator.pop(ctx);
-
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Terima kasih! Donasi ${_formatRupiah(nominalPilihan)} berhasil dikumpulkan secara real-time!'),
-                                        backgroundColor: const Color(0xFF16A34A),
-                                      ),
-                                    );
-                                  } catch (e) {
-                                    setSnapState(() => memproses = false);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Gagal menyumbang: $e'), backgroundColor: Colors.red),
-                                    );
-                                  }
-                                },
-                          child: memproses
-                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                              : Text('Sumbang ${_formatRupiah(nominalPilihan)} Sekarang', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   Widget _buildBagianPatunganTamu(BuildContext context) {
     return StreamBuilder<List<ModelPatungan>>(
       stream: LayananPatungan.streamAktif(),
@@ -622,39 +421,22 @@ class HalamanBerandaTamu extends StatelessWidget {
             const SizedBox(height: 10),
           ],
 
-          // Tombol Sumbang Instan (Midtrans) & Hubungi WA Bendahara
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF16A34A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    elevation: 0,
-                  ),
-                  onPressed: () => _bukaModalSumbangPatungan(context, item),
-                  icon: const Icon(Icons.bolt, size: 16),
-                  label: const Text('Sumbang Instan (Midtrans)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          // Tombol Hubungi Bendahara via WhatsApp
+          if (hasWa)
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.badgeGreenText,
+                  side: const BorderSide(color: AppColors.badgeGreenText),
+                  shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                 ),
+                onPressed: () => _hubungiBendahara(context, item.kontakWa!),
+                icon: const Icon(Icons.chat_outlined, size: 16),
+                label: const Text('Hubungi Bendahara', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               ),
-              if (hasWa) ...[
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.badgeGreenText,
-                    side: const BorderSide(color: AppColors.badgeGreenText),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  ),
-                  onPressed: () => _hubungiBendahara(context, item.kontakWa!),
-                  icon: const Icon(Icons.chat_outlined, size: 16),
-                  label: const Text('WA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                ),
-              ],
-            ],
-          ),
+            ),
         ],
       ),
     );
