@@ -267,39 +267,13 @@ class HalamanBerandaTamu extends StatelessWidget {
   }
 
   Future<void> _bukaModalSumbangPatungan(BuildContext context, ModelPatungan item) async {
+    // Jika warga melihat sebagai Tamu (belum login), buat sesi tamu otomatis di background
     if (FirebaseAuth.instance.currentUser == null) {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.r16),
-          title: const Text('Silakan Masuk Terlebih Dahulu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          content: const Text(
-            'Untuk menyumbang patungan, silakan masuk (login) ke akun KarangKita Anda terlebih dahulu.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.textWhite,
-                shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
-              ),
-              onPressed: () {
-                Navigator.pop(ctx);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HalamanLogin()),
-                );
-              },
-              child: const Text('Masuk Ke Akun'),
-            ),
-          ],
-        ),
-      );
-      return;
+      try {
+        await FirebaseAuth.instance.signInAnonymously();
+      } catch (e) {
+        debugPrint('Sign in anonymously: $e');
+      }
     }
 
     int nominalPilihan = 20000;
