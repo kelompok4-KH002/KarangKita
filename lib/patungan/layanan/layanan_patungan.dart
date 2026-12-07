@@ -48,11 +48,44 @@ class LayananPatungan {
     await _col.doc(id).update({'aktif': aktif});
   }
 
-  // Tambah nominal terkumpul secara otomatis & atomic (saat donatur menyumbang via Midtrans)
-  static Future<void> tambahTerkumpulOtomatis(String id, int nominalDonasi) async {
-    if (id.isEmpty || nominalDonasi <= 0) return;
-    await _col.doc(id).update({
-      'terkumpul': FieldValue.increment(nominalDonasi),
+  static final CollectionReference<Map<String, dynamic>> _colDonasi =
+      FirebaseFirestore.instance.collection('pembayaran_patungan');
+
+  // Simpan transaksi donasi patungan baru (Midtrans Snap) ke koleksi 'pembayaran_patungan'
+  static Future<void> simpanDonasiPatungan({
+    required String patunganId,
+    required int nominal,
+    required String metode,
+    required String namaDonatur,
+  }) async {
+    if (patunganId.isEmpty || nominal <= 0) return;
+    await _colDonasi.add({
+      'patunganId': patunganId,
+      'nominal': nominal,
+      'metode': metode,
+      'namaDonatur': namaDonatur,
+      'status': 'Lunas',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // Stream total donasi lunas untuk satu patungan ID secara real-time
+  static Stream<int> streamTotalDonasiMidtrans(String patunganId) {
+    if (patunganId.isEmpty) return Stream.value(0);
+    return _colDonasi
+        .where('patunganId', isEqualTo: patunganId)
+        .snapshots()
+        .map((snap) {
+      int total = 0;
+      for (var doc in snap.docs) {
+        final data = doc.data();
+        final status = (data['status'] ?? 'Lunas').toString();
+        if (status == 'Lunas') {
+          final nom = (data['nominal'] is num) ? (data['nominal'] as num).toInt() : 0;
+          total += nom;
+        }
+      }
+      return total;
     });
   }
 }
