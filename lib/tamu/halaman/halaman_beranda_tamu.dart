@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -266,6 +267,41 @@ class HalamanBerandaTamu extends StatelessWidget {
   }
 
   Future<void> _bukaModalSumbangPatungan(BuildContext context, ModelPatungan item) async {
+    if (FirebaseAuth.instance.currentUser == null) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.r16),
+          title: const Text('Silakan Masuk Terlebih Dahulu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          content: const Text(
+            'Untuk menyumbang patungan, silakan masuk (login) ke akun KarangKita Anda terlebih dahulu.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.textWhite,
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
+              ),
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const HalamanLogin()),
+                );
+              },
+              child: const Text('Masuk Ke Akun'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     int nominalPilihan = 20000;
     final nominalCtrl = TextEditingController(text: '20000');
     String kanalTerpilih = 'GoPay QRIS';

@@ -64,16 +64,18 @@ class LayananNotifikasi {
     String? refId,
   }) async {
     try {
-      await _col.add({
-        'penerima': penerima,
-        'judul': judul,
-        'isi': isi,
-        'tipe': tipe,
-        'refId': refId ?? '',
-        'dibacaOleh': <String>[],
-        'dibuatOleh': FirebaseAuth.instance.currentUser?.uid,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      if (FirebaseAuth.instance.currentUser != null) {
+        await _col.add({
+          'penerima': penerima,
+          'judul': judul,
+          'isi': isi,
+          'tipe': tipe,
+          'refId': refId ?? '',
+          'dibacaOleh': <String>[],
+          'dibuatOleh': FirebaseAuth.instance.currentUser?.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       // Kirim juga ke email penerima. Tidak ditunggu, dan kegagalannya
       // tidak boleh menggagalkan aksi utama.
