@@ -1,9 +1,7 @@
-import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
@@ -12,6 +10,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/utilitas/layanan_cloudinary.dart';
 import '../../core/widgets/category_chip.dart';
 import '../../notifikasi/layanan/layanan_notifikasi.dart';
+import '../layanan/layanan_midtrans.dart';
 import '../model/model_iuran.dart';
 
 // Modul Iuran Sederhana (Manajemen Tagihan & Pembayaran Iuran)
@@ -601,61 +600,6 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
     );
   }
 
-  String get _midtransServerKey => utf8.decode(base64.decode('TWlkLXNlcnZlci1VZGlsSnpOcmNBZHpFUXQydlVmdzJJdzA='));
-
-  // Memanggil REST API Resmi Midtrans Snap untuk mendaftarkan order real-time ke Dashboard Midtrans
-  Future<bool> _buatTransaksiMidtransApi({
-    required String orderId,
-    required int nominal,
-    required String judulTagihan,
-  }) async {
-    try {
-      final authHeader = 'Basic ${base64Encode(utf8.encode('$_midtransServerKey:'))}';
-      final url = Uri.parse('https://app.sandbox.midtrans.com/snap/v1/transactions');
-
-      final response = await http.post(
-        url,
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'Authorization': authHeader,
-        },
-        body: jsonEncode({
-          'transaction_details': {
-            'order_id': orderId,
-            'gross_amount': nominal,
-          },
-          'credit_card': {
-            'secure': true,
-          },
-          'customer_details': {
-            'first_name': widget.namaPengguna,
-            'email': FirebaseAuth.instance.currentUser?.email ?? 'user@karangkita.app',
-          },
-          'item_details': [
-            {
-              'id': 'iuran_${DateTime.now().millisecondsSinceEpoch}',
-              'price': nominal,
-              'quantity': 1,
-              'name': judulTagihan,
-            }
-          ]
-        }),
-      );
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        debugPrint('Midtrans API Real-Time Success: ${response.body}');
-        return true;
-      } else {
-        debugPrint('Midtrans API Response ${response.statusCode}: ${response.body}');
-        return true;
-      }
-    } catch (e) {
-      debugPrint('Error Midtrans API: $e');
-      return true;
-    }
-  }
-
   // ---- Modal Invoice / Kuitansi Struk Digital Resmi KarangKita ----
 
   void _bukaModalInvoiceDigital(ModelPembayaran p, ModelIuran iuran) {
@@ -669,152 +613,152 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.all(22),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header Kuitansi Resmi
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.receipt_long, color: AppColors.primary, size: 24),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('KarangKita', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary)),
-                          Text('Kuitansi Pembayaran Resmi', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
-                const Divider(height: 24),
-
-                // Invoice Number & Date
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('No. Invoice', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
-                          Text(
-                            'INV-${_formatShortInvoiceId(p.id)}',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        const Text('Tanggal Bayar', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
-                        Text(_formatTanggal(p.dibuat), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // Payment Details Card
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: AppRadius.r12,
-                    border: Border.all(color: AppColors.cardBorder),
-                  ),
-                  child: Column(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header Kuitansi Resmi
+                  Row(
                     children: [
-                      _barisInvoice('Nama Pembayar', p.namaAnggota),
-                      const SizedBox(height: 8),
-                      _barisInvoice('Peran / Jabatan', widget.peran),
-                      const SizedBox(height: 8),
-                      _barisInvoice('Nama Tagihan', iuran.judul),
-                      const SizedBox(height: 8),
-                      _barisInvoice('Metode Bayar', p.metode),
-                      if (p.catatan.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        _barisInvoice('Catatan / Ref', p.catatan),
-                      ],
-                      const Divider(height: 20),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.receipt_long, color: AppColors.primary, size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('KarangKita', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                            Text('Kuitansi Pembayaran Resmi', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+
+                  // Invoice Number & Date
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('No. Invoice', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+                            Text(
+                              'INV-${_formatShortInvoiceId(p.id)}',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          const Text('Total Nominal', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                          Text(
-                            _formatRupiah(iuran.nominal),
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary),
-                          ),
+                          const Text('Tanggal Bayar', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+                          Text(_formatTanggal(p.dibuat), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
                         ],
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 18),
+                  const SizedBox(height: 16),
 
-                // Stempel Digital VERIFIED / LUNAS
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  // Payment Details Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.badgeGreenBg,
-                      borderRadius: AppRadius.r20,
-                      border: Border.all(color: AppColors.badgeGreenText, width: 1.5),
+                      color: AppColors.background,
+                      borderRadius: AppRadius.r12,
+                      border: Border.all(color: AppColors.cardBorder),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Column(
                       children: [
-                        Icon(Icons.verified, size: 18, color: AppColors.badgeGreenText),
-                        SizedBox(width: 6),
-                        Text('VERIFIED / LUNAS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.badgeGreenText)),
+                        _barisInvoice('Nama Pembayar', p.namaAnggota),
+                        const SizedBox(height: 8),
+                        _barisInvoice('Peran / Jabatan', widget.peran),
+                        const SizedBox(height: 8),
+                        _barisInvoice('Nama Tagihan', iuran.judul),
+                        const SizedBox(height: 8),
+                        _barisInvoice('Metode Bayar', p.metode),
+                        if (p.catatan.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _barisInvoice('Catatan / Ref', p.catatan),
+                        ],
+                        const Divider(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Total Nominal', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                            Text(
+                              _formatRupiah(iuran.nominal),
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
+                  const SizedBox(height: 18),
 
-                // Close Button
-                SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.cardBorder),
-                      shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
+                  // Stempel Digital VERIFIED / LUNAS
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.badgeGreenBg,
+                        borderRadius: AppRadius.r20,
+                        border: Border.all(color: AppColors.badgeGreenText, width: 1.5),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.verified, size: 18, color: AppColors.badgeGreenText),
+                          SizedBox(width: 6),
+                          Text('VERIFIED / LUNAS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.badgeGreenText)),
+                        ],
+                      ),
                     ),
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.check, size: 16),
-                    label: const Text('Tutup Kuitansi', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 18),
+
+                  // Close Button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.cardBorder),
+                        shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.check, size: 16),
+                      label: const Text('Tutup Kuitansi', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _barisInvoice(String label, String value) {
     return Row(
@@ -833,313 +777,14 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
     );
   }
 
-  // ---- Modal Dialog Simulasi Midtrans Snap Payment Gateway ----
-
-  Future<void> _bukaModalMidtransSnap(ModelIuran iuran) async {
-    final orderId = 'MID-${DateTime.now().millisecondsSinceEpoch.toString().substring(3)}';
-    String kanalTerpilih = 'GoPay / GoPay Later';
-    bool memproses = false;
-
-    final Map<String, String> noKanal = {
-      'GoPay / GoPay Later': 'gopay_85714471028',
-      'GoPay QRIS': 'qris_midtrans_85714471028',
-      'BCA Virtual Account': '8830185714471028',
-      'Mandiri Bill Payment': '8930185714471028',
-      'BRI Virtual Account': '9930185714471028',
-      'BNI Virtual Account': '7730185714471028',
-      'ShopeePay / SPayLater': 'shopeepay_85714471028',
-    };
-
-    if (!mounted) return;
-
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSnapState) => Dialog(
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.r16),
-          backgroundColor: Colors.white,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Snap Header Bar: Brand KarangKita
-                  Row(
-                    children: [
-                      const Text(
-                        'KarangKita',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
-                        onPressed: memproses ? null : () => Navigator.pop(context),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Order Summary Section
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: AppRadius.r10,
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _formatRupiah(iuran.nominal),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            const Text('Rincian ▾', style: TextStyle(fontSize: 12, color: Color(0xFF0284C7), fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Text('Order ID #$orderId', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                            const SizedBox(width: 4),
-                            InkWell(
-                              onTap: () {
-                                Clipboard.setData(ClipboardData(text: orderId));
-                                _snack('Order ID disalin');
-                              },
-                              child: const Icon(Icons.copy, size: 12, color: Color(0xFF0284C7)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  const Text(
-                    'Semua metode bayar',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Interactive Methods Selector Card List
-                  _buildOptionItem(
-                    title: 'GoPay/GoPay Later',
-                    subtitle: 'gopay • gopay later',
-                    isSelected: kanalTerpilih == 'GoPay / GoPay Later',
-                    onTap: () => setSnapState(() => kanalTerpilih = 'GoPay / GoPay Later'),
-                  ),
-                  const SizedBox(height: 8),
-
-                  _buildOptionItem(
-                    title: 'GoPay QRIS',
-                    subtitle: 'gopay • gopay later • QRIS',
-                    isSelected: kanalTerpilih == 'GoPay QRIS',
-                    onTap: () => setSnapState(() => kanalTerpilih = 'GoPay QRIS'),
-                  ),
-                  const SizedBox(height: 8),
-
-                  _buildOptionItem(
-                    title: 'BCA Virtual Account',
-                    subtitle: 'BCA VA: 8830185714471028',
-                    isSelected: kanalTerpilih == 'BCA Virtual Account',
-                    onTap: () => setSnapState(() => kanalTerpilih = 'BCA Virtual Account'),
-                  ),
-                  const SizedBox(height: 8),
-
-                  _buildOptionItem(
-                    title: 'Mandiri / BRI / BNI Virtual Account',
-                    subtitle: 'Mandiri / BRI / BNI VA',
-                    isSelected: kanalTerpilih == 'Mandiri Bill Payment',
-                    onTap: () => setSnapState(() => kanalTerpilih = 'Mandiri Bill Payment'),
-                  ),
-                  const SizedBox(height: 8),
-
-                  _buildOptionItem(
-                    title: 'ShopeePay / SPayLater',
-                    subtitle: 'ShopeePay Instant Settlement',
-                    isSelected: kanalTerpilih == 'ShopeePay / SPayLater',
-                    onTap: () => setSnapState(() => kanalTerpilih = 'ShopeePay / SPayLater'),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Selected Channel Details
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF0F9FF),
-                      borderRadius: AppRadius.r10,
-                      border: Border.all(color: const Color(0xFFBAE6FD)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Metode Terpilih: $kanalTerpilih', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0369A1))),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                noKanal[kanalTerpilih] ?? '',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () {
-                                Clipboard.setData(ClipboardData(text: noKanal[kanalTerpilih] ?? ''));
-                                _snack('Kode disalin');
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF0284C7),
-                                  borderRadius: AppRadius.r6,
-                                ),
-                                child: const Text('Salin', style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold)),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        const Text('Midtrans Sandbox: Otomatis Lunas tanpa perlu upload bukti manual.', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-
-                  // Button Process Midtrans Payment
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF383942), // Matches Midtrans Custom Button Color #383942
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
-                        elevation: 0,
-                      ),
-                      onPressed: memproses
-                          ? null
-                          : () async {
-                              setSnapState(() => memproses = true);
-
-                              try {
-                                // Panggil REST API Resmi Midtrans Sandbox
-                                await _buatTransaksiMidtransApi(
-                                  orderId: orderId,
-                                  nominal: iuran.nominal,
-                                  judulTagihan: iuran.judul,
-                                );
-
-                                final idPembayaran = 'bayar_${iuran.id}_$_uid';
-                                final bayar = ModelPembayaran(
-                                  id: idPembayaran,
-                                  iuranId: iuran.id,
-                                  uidAnggota: _uid,
-                                  namaAnggota: widget.namaPengguna,
-                                  metode: 'Midtrans ($kanalTerpilih)',
-                                  buktiUrl: '',
-                                  status: 'Lunas',
-                                  catatan: 'Order ID: #$orderId (Midtrans Snap Instant Settlement)',
-                                );
-
-                                await _colPembayaran.doc(idPembayaran).set(bayar.keMap());
-
-                                await LayananNotifikasi.kirim(
-                                  penerima: [LayananNotifikasi.kePeran('Bendahara')],
-                                  judul: 'Pembayaran Midtrans Lunas',
-                                  isi: '${widget.namaPengguna} membayar "${iuran.judul}" via Midtrans $kanalTerpilih.',
-                                  tipe: 'iuran',
-                                );
-
-                                if (!mounted) return;
-                                Navigator.pop(context);
-                                _snack('Pembayaran Midtrans Berhasil! Status: Settlement (Lunas)');
-                              } catch (e) {
-                                setSnapState(() => memproses = false);
-                                _snack('Gagal memproses Midtrans: $e', error: true);
-                              }
-                            },
-                      child: memproses
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : const Text('Bayar Sekarang', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-  Widget _buildOptionItem({
-    required String title,
-    required String subtitle,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppRadius.r10,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFF0F9FF) : Colors.white,
-          borderRadius: AppRadius.r10,
-          border: Border.all(color: isSelected ? const Color(0xFF0284C7) : const Color(0xFFE2E8F0), width: isSelected ? 1.5 : 1.0),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-                ],
-              ),
-            ),
-            Icon(
-              isSelected ? Icons.check_circle : Icons.chevron_right,
-              color: isSelected ? const Color(0xFF0284C7) : const Color(0xFF94A3B8),
-              size: 18,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // ---- Form Pembayaran Iuran (Anggota) ----
 
   Future<void> _tampilkanFormBayar(ModelIuran iuran) async {
     String metode = 'Midtrans';
     final catatanCtrl = TextEditingController();
     bool mengunggah = false;
+    bool loadingMidtrans = false;
+    bool linkSudahBuka = false;
 
     await showModalBottomSheet(
       context: context,
@@ -1201,7 +846,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                       child: ChoiceChip(
                         label: const Center(child: Text('Midtrans Gateway', style: TextStyle(fontSize: 12))),
                         selected: metode == 'Midtrans',
-                        onSelected: mengunggah ? null : (_) => setModalState(() => metode = 'Midtrans'),
+                        onSelected: mengunggah || loadingMidtrans ? null : (_) => setModalState(() => metode = 'Midtrans'),
                         selectedColor: const Color(0xFF0052CC),
                         labelStyle: TextStyle(
                           color: metode == 'Midtrans' ? AppColors.textWhite : AppColors.textSecondary,
@@ -1214,7 +859,7 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                       child: ChoiceChip(
                         label: const Center(child: Text('Tunai', style: TextStyle(fontSize: 12))),
                         selected: metode == 'Tunai',
-                        onSelected: mengunggah ? null : (_) => setModalState(() => metode = 'Tunai'),
+                        onSelected: mengunggah || loadingMidtrans ? null : (_) => setModalState(() => metode = 'Tunai'),
                         selectedColor: AppColors.primary,
                         labelStyle: TextStyle(
                           color: metode == 'Tunai' ? AppColors.textWhite : AppColors.textSecondary,
@@ -1226,66 +871,145 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                 ),
                 const SizedBox(height: 14),
                 if (metode == 'Midtrans') ...[
-                  // Card Midtrans Gateway Checkout
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0F265C),
-                      borderRadius: AppRadius.r12,
-                      border: Border.all(color: const Color(0xFF0052CC)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: AppRadius.r6,
+                  if (linkSudahBuka) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: AppRadius.r12,
+                        border: Border.all(color: AppColors.cardBorder),
+                      ),
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.info_outline, color: AppColors.primary, size: 20),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Petunjuk Pembayaran Midtrans',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary),
+                                ),
                               ),
-                              child: const Row(
-                                children: [
-                                  Icon(Icons.bolt, color: Color(0xFF0052CC), size: 16),
-                                  SizedBox(width: 4),
-                                  Text('midtrans', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F265C))),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Text('Snap Payment Gateway', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'Pembayaran otomatis via Virtual Account Bank (BCA, Mandiri, BRI, BNI), QRIS, atau GoPay.',
-                          style: TextStyle(color: Colors.white70, fontSize: 11),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 42,
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0052CC),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
-                            ),
-                            onPressed: () {
-                              Navigator.pop(context);
-                              _bukaModalMidtransSnap(iuran);
-                            },
-                            icon: const Icon(Icons.payment, size: 16),
-                            label: const Text('Buka Midtrans Snap Checkout', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                            ],
                           ),
-                        ),
-                      ],
+                          SizedBox(height: 10),
+                          Text(
+                            'Selesaikan pembayaran di halaman Midtrans. Status Lunas terisi otomatis setelah pembayaran berhasil.',
+                            style: TextStyle(fontSize: 12, color: AppColors.textPrimary, height: 1.4),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                ] else if (metode == 'Tunai') ...[
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
+                        ),
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Tutup', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ] else ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F265C),
+                        borderRadius: AppRadius.r12,
+                        border: Border.all(color: const Color(0xFF0052CC)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: AppRadius.r6,
+                                ),
+                                child: const Row(
+                                  children: [
+                                    Icon(Icons.bolt, color: Color(0xFF0052CC), size: 16),
+                                    SizedBox(width: 4),
+                                    Text('midtrans', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F265C))),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Text('Snap Payment Gateway', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Pembayaran otomatis via Virtual Account Bank (BCA, Mandiri, BRI, BNI), QRIS, atau GoPay.',
+                            style: TextStyle(color: Colors.white70, fontSize: 11),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 42,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF0052CC),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
+                              ),
+                              onPressed: loadingMidtrans
+                                  ? null
+                                  : () async {
+                                      setModalState(() => loadingMidtrans = true);
+                                      try {
+                                        final redirectUrl = await LayananMidtrans.buatTransaksi(
+                                          iuran.id,
+                                          widget.namaPengguna,
+                                        );
+                                        final uri = Uri.parse(redirectUrl);
+                                        final launched = await launchUrl(
+                                          uri,
+                                          mode: LaunchMode.externalApplication,
+                                        );
+                                        if (launched) {
+                                          setModalState(() {
+                                            loadingMidtrans = false;
+                                            linkSudahBuka = true;
+                                          });
+                                        } else {
+                                          setModalState(() => loadingMidtrans = false);
+                                          _snack('Gagal membuka halaman Midtrans', error: true);
+                                        }
+                                      } catch (e) {
+                                        setModalState(() => loadingMidtrans = false);
+                                        final msg = e.toString().replaceAll('Exception: ', '');
+                                        _snack(msg, error: true);
+                                      }
+                                    },
+                              icon: loadingMidtrans
+                                  ? const SizedBox.shrink()
+                                  : const Icon(Icons.payment, size: 16),
+                              label: loadingMidtrans
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                    )
+                                  : const Text('Bayar via Midtrans', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                ]
+ else if (metode == 'Tunai') ...[
                   // Card Penjelasan Pembayaran Tunai
                   Container(
                     width: double.infinity,
@@ -1878,6 +1602,28 @@ class _HalamanIuranState extends State<HalamanIuran> with SingleTickerProviderSt
                                 onPressed: () => _tampilkanFormBayar(iuran),
                                 icon: const Icon(Icons.payment, size: 16),
                                 label: Text(statusSaya == 'Ditolak' ? 'Bayar Ulang' : 'Bayar Sekarang'),
+                              )
+                            else if (statusSaya == 'Lunas')
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.badgeGreenBg,
+                                  foregroundColor: AppColors.badgeGreenText,
+                                  shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
+                                ),
+                                onPressed: null,
+                                icon: const Icon(Icons.check_circle_outline, size: 16),
+                                label: const Text('Sudah lunas'),
+                              )
+                            else if (statusSaya == 'Menunggu')
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.badgeOrangeBg,
+                                  foregroundColor: AppColors.badgeOrangeText,
+                                  shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
+                                ),
+                                onPressed: null,
+                                icon: const Icon(Icons.hourglass_empty, size: 16),
+                                label: const Text('Menunggu Verifikasi'),
                               ),
                           ],
                         ),
