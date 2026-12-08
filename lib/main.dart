@@ -65,7 +65,7 @@ class _GerbangSesiState extends State<_GerbangSesi> {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Scaffold(body: Center(child: CircularProgressIndicator()));
             }
-            if (!ditahan && snapshot.data != null) {
+            if (!ditahan && snapshot.data != null && !snapshot.data!.isAnonymous) {
               return const HalamanBerandaAdmin();
             }
             return const HalamanBerandaTamu();
