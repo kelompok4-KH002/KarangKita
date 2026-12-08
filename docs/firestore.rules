@@ -216,5 +216,10 @@ service cloud.firestore {
       allow read: if true;
       allow create, update, delete: if isBendaharaAtauKetua();
     }
+        // 15. KOLEKSI 'donasi_patungan' (catatan donasi Midtrans, hanya ditulis Worker)
+    match /donasi_patungan/{donasiId} {
+      allow read: if isBendaharaAtauKetua();
+      allow write: if false;
+    }
   }
 }
