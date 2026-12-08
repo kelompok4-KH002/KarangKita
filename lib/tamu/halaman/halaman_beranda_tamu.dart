@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/category_chip.dart';
 import '../../core/widgets/event_card.dart';
+import '../../iuran/layanan/layanan_midtrans.dart';
 import '../../kegiatan/admin/halaman/halaman_detail_kegiatan.dart';
 import '../../kegiatan/admin/komponen/komponen_kegiatan_admin.dart';
 import '../../kegiatan/anggota/halaman/galeri_pages.dart';
@@ -421,6 +422,25 @@ class HalamanBerandaTamu extends StatelessWidget {
             const SizedBox(height: 10),
           ],
 
+          // Tombol Donasi via Midtrans
+          if (item.aktif) ...[
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.textWhite,
+                  shape: RoundedRectangleBorder(borderRadius: AppRadius.r8),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+                onPressed: () => _tampilkanModalDonasi(context, item),
+                icon: const Icon(Icons.volunteer_activism, size: 16),
+                label: const Text('Sumbang via Midtrans', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+
           // Tombol Hubungi Bendahara via WhatsApp
           if (hasWa)
             SizedBox(
@@ -438,6 +458,240 @@ class HalamanBerandaTamu extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  void _tampilkanModalDonasi(BuildContext context, ModelPatungan item) {
+    final nominalCtrl = TextEditingController(text: '25000');
+    final namaCtrl = TextEditingController(text: 'Tamu');
+    bool memproses = false;
+    bool linkSudahBuka = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (bottomSheetContext) => StatefulBuilder(
+        builder: (bottomSheetContext, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            top: 20,
+            left: 20,
+            right: 20,
+            bottom: MediaQuery.of(bottomSheetContext).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.volunteer_activism, color: AppColors.primary, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('Donasi Patungan', style: AppTextStyles.formTitle),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: memproses ? null : () => Navigator.pop(bottomSheetContext),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(item.judul, style: AppTextStyles.cardSubtitle),
+                const SizedBox(height: 16),
+
+                if (linkSudahBuka) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: AppRadius.r12,
+                      border: Border.all(color: AppColors.cardBorder),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.info_outline, color: AppColors.primary, size: 20),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Petunjuk Pembayaran Donasi',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 10),
+                        Text(
+                          'Selesaikan pembayaran di halaman Midtrans. Jumlah terkumpul bertambah otomatis setelah pembayaran berhasil.',
+                          style: TextStyle(fontSize: 12, color: AppColors.textPrimary, height: 1.4),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: AppRadius.r10),
+                      ),
+                      onPressed: () => Navigator.pop(bottomSheetContext),
+                      child: const Text('Tutup', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ] else ...[
+                  const Text('Pilih Nominal Cepat', style: AppTextStyles.inputLabel),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [10000, 25000, 50000, 100000].map((nominalPilihan) {
+                      final isSelected = nominalCtrl.text.replaceAll('.', '').replaceAll(' ', '') == nominalPilihan.toString();
+                      return ChoiceChip(
+                        label: Text(_formatRupiah(nominalPilihan), style: const TextStyle(fontSize: 12)),
+                        selected: isSelected,
+                        onSelected: memproses
+                            ? null
+                            : (_) {
+                                setModalState(() {
+                                  nominalCtrl.text = nominalPilihan.toString();
+                                });
+                              },
+                        selectedColor: AppColors.primary,
+                        labelStyle: TextStyle(
+                          color: isSelected ? AppColors.textWhite : AppColors.textPrimary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+
+                  const Text('Nominal Donasi (Rp)', style: AppTextStyles.inputLabel),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: nominalCtrl,
+                    enabled: !memproses,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      prefixText: 'Rp ',
+                      hintText: 'Contoh: 25000',
+                      border: OutlineInputBorder(borderRadius: AppRadius.r10),
+                    ),
+                    onChanged: (_) => setModalState(() {}),
+                  ),
+                  const SizedBox(height: 12),
+
+                  const Text('Nama Donatur (Opsional)', style: AppTextStyles.inputLabel),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: namaCtrl,
+                    enabled: !memproses,
+                    decoration: InputDecoration(
+                      hintText: 'Nama Anda (default: Tamu)',
+                      border: OutlineInputBorder(borderRadius: AppRadius.r10),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.textWhite,
+                        shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
+                      ),
+                      onPressed: memproses
+                          ? null
+                          : () async {
+                              final textBersih = nominalCtrl.text
+                                  .replaceAll('.', '')
+                                  .replaceAll(' ', '');
+                              final nominal = int.tryParse(textBersih);
+
+                              if (nominal == null || nominal < 1000 || nominal > 5000000) {
+                                if (bottomSheetContext.mounted) {
+                                  ScaffoldMessenger.of(bottomSheetContext).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Nominal donasi harus antara Rp 1.000 dan Rp 5.000.000'),
+                                      backgroundColor: AppColors.danger,
+                                    ),
+                                  );
+                                }
+                                return;
+                              }
+
+                              setModalState(() => memproses = true);
+
+                              try {
+                                final namaDonatur = namaCtrl.text.trim().isEmpty ? 'Tamu' : namaCtrl.text.trim();
+                                final redirectUrl = await LayananMidtrans.buatDonasi(
+                                  item.id,
+                                  nominal,
+                                  namaDonatur,
+                                );
+
+                                final uri = Uri.parse(redirectUrl);
+                                final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+
+                                if (ok) {
+                                  setModalState(() {
+                                    memproses = false;
+                                    linkSudahBuka = true;
+                                  });
+                                } else {
+                                  setModalState(() => memproses = false);
+                                  if (bottomSheetContext.mounted) {
+                                    ScaffoldMessenger.of(bottomSheetContext).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Gagal membuka halaman pembayaran Midtrans'),
+                                        backgroundColor: AppColors.danger,
+                                      ),
+                                    );
+                                  }
+                                }
+                              } catch (e) {
+                                setModalState(() => memproses = false);
+                                final msg = e.toString().replaceAll('Exception: ', '');
+                                if (bottomSheetContext.mounted) {
+                                  ScaffoldMessenger.of(bottomSheetContext).showSnackBar(
+                                    SnackBar(
+                                      content: Text(msg),
+                                      backgroundColor: AppColors.danger,
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                      icon: memproses
+                          ? const SizedBox.shrink()
+                          : const Icon(Icons.payment, size: 18),
+                      label: memproses
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(color: AppColors.textWhite, strokeWidth: 2),
+                            )
+                          : const Text('Lanjutkan Pembayaran', style: AppTextStyles.buttonPrimary),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

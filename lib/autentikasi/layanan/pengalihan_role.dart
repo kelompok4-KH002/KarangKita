@@ -74,10 +74,10 @@ class LayananAutentikasi {
     return profil?.peran ?? 'Anggota';
   }
 
-  // Memuat uid, nama, dan peran user yang sedang login (null jika belum login)
+  // Memuat uid, nama, dan peran user yang sedang login (null jika belum login atau login anonim)
   static Future<ProfilSaya?> muatProfilSaya() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return null;
+    if (user == null || user.isAnonymous) return null;
     try {
       final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
       final data = doc.data();
