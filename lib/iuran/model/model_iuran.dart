@@ -1,5 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+DateTime _parseDateTime(dynamic val) {
+  if (val is Timestamp) {
+    return val.toDate();
+  } else if (val is String) {
+    return DateTime.tryParse(val) ?? DateTime.now();
+  }
+  return DateTime.now();
+}
+
 // Model Data Tagihan Iuran Taruna
 class ModelIuran {
   final String id;
@@ -27,7 +36,7 @@ class ModelIuran {
       nominal: (d['nominal'] as num?)?.toInt() ?? 0,
       jatuhTempo: tglJatuhTempo,
       dibuatOleh: d['dibuatOleh'] ?? '',
-      dibuat: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      dibuat: _parseDateTime(d['createdAt']),
     );
   }
 
@@ -76,7 +85,7 @@ class ModelPembayaran {
       buktiUrl: d['buktiUrl'] ?? '',
       status: d['status'] ?? 'Menunggu',
       catatan: d['catatan'] ?? '',
-      dibuat: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      dibuat: _parseDateTime(d['createdAt']),
     );
   }
 
