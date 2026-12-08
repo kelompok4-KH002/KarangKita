@@ -210,5 +210,11 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isKetuaOrAdmin();
     }
+        // 14. KOLEKSI 'patungan' (informasi patungan seikhlasnya dari Bendahara)
+    // Dibaca publik (termasuk Tamu), ditulis hanya Bendahara/Ketua.
+    match /patungan/{patunganId} {
+      allow read: if true;
+      allow create, update, delete: if isBendaharaAtauKetua();
+    }
   }
 }
