@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -186,63 +187,94 @@ class _BerandaTabContentState extends State<_BerandaTabContent> {
   int _jumlahAnggota = 0;
   int _jumlahFoto = 0;
   List<ModelKegiatanAdmin> _kegiatanTerdekat = [];
+  StreamSubscription? _subKegiatan;
+  StreamSubscription? _subAnggota;
+  StreamSubscription? _subGaleri;
 
+  // Inisialisasi state dan mulai berlangganan data realtime Firestore
   @override
   void initState() {
     super.initState();
-    _muatDataRealtime();
+    _langgananDataRealtime();
   }
 
-  // Ambil data statistik dan daftar kegiatan terdekat dari Cloud Firestore
-  void _muatDataRealtime() async {
-    try {
-      final snapKegiatan = await FirebaseFirestore.instance.collection('kegiatan').get();
-      final snapAnggota = await FirebaseFirestore.instance.collection('users').get();
-      
-      // Ambil jumlah foto di koleksi galeri dengan count().get()
-      int totalFoto = 0;
-      try {
-        final countFotoSnap = await FirebaseFirestore.instance.collection('galeri').count().get();
-        totalFoto = countFotoSnap.count ?? 0;
-      } catch (e) {
-        // Jika count() gagal, fallback ke 0
-        totalFoto = 0;
-      }
+  // Membersihkan langganan stream saat widget di-dispose
+  @override
+  void dispose() {
+    _subKegiatan?.cancel();
+    _subAnggota?.cancel();
+    _subGaleri?.cancel();
+    super.dispose();
+  }
 
+  // Menyiapkan langganan stream realtime ke Cloud Firestore
+  void _langgananDataRealtime() {
+    // 1. Langganan stream koleksi 'kegiatan'
+    _subKegiatan = FirebaseFirestore.instance
+        .collection('kegiatan')
+        .snapshots()
+        .listen((snapKegiatan) {
       final List<ModelKegiatanAdmin> listKegiatan = [];
-      if (snapKegiatan.docs.isNotEmpty) {
-        for (var doc in snapKegiatan.docs) {
-          final data = doc.data();
-          listKegiatan.add(ModelKegiatanAdmin(
-            id: data['id'] ?? doc.id,
-            judul: data['judul'] ?? '',
-            tanggal: DateTime.tryParse(data['tanggal'] ?? '') ?? DateTime.now(),
-            waktu: data['waktu'] ?? '07:30 WIB',
-            lokasi: data['lokasi'] ?? '',
-            kategori: data['kategori'] ?? 'Sosial',
-            deskripsi: data['deskripsi'] ?? '',
-          ));
-        }
+      for (var doc in snapKegiatan.docs) {
+        final data = doc.data();
+        listKegiatan.add(ModelKegiatanAdmin(
+          id: data['id'] ?? doc.id,
+          judul: data['judul'] ?? '',
+          tanggal: DateTime.tryParse(data['tanggal'] ?? '') ?? DateTime.now(),
+          waktu: data['waktu'] ?? '07:30 WIB',
+          lokasi: data['lokasi'] ?? '',
+          kategori: data['kategori'] ?? 'Sosial',
+          deskripsi: data['deskripsi'] ?? '',
+        ));
       }
+
+      // Urutkan kegiatan: Kegiatan mendatang (termasuk usulan yang baru di-ACC) di posisi atas
+      final now = DateTime.now();
+      final hariIniMulai = DateTime(now.year, now.month, now.day);
+
+      final mendatang = listKegiatan
+          .where((item) => !item.tanggal.isBefore(hariIniMulai))
+          .toList()
+        ..sort((a, b) => a.tanggal.compareTo(b.tanggal));
+
+      final lampau = listKegiatan
+          .where((item) => item.tanggal.isBefore(hariIniMulai))
+          .toList()
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+
+      final kegiatanTersusun = [...mendatang, ...lampau];
 
       if (mounted) {
         setState(() {
-          _kegiatanTerdekat = listKegiatan;
+          _kegiatanTerdekat = kegiatanTersusun;
           _jumlahKegiatan = listKegiatan.length;
-          _jumlahAnggota = snapAnggota.docs.isNotEmpty ? snapAnggota.docs.length : 0;
-          _jumlahFoto = totalFoto;
         });
       }
-    } catch (e) {
+    }, onError: (_) {});
+
+    // 2. Langganan stream koleksi 'users'
+    _subAnggota = FirebaseFirestore.instance
+        .collection('users')
+        .snapshots()
+        .listen((snapAnggota) {
       if (mounted) {
         setState(() {
-          _kegiatanTerdekat = [];
-          _jumlahKegiatan = 0;
-          _jumlahAnggota = 0;
-          _jumlahFoto = 0;
+          _jumlahAnggota = snapAnggota.docs.length;
         });
       }
-    }
+    }, onError: (_) {});
+
+    // 3. Langganan stream koleksi 'galeri'
+    _subGaleri = FirebaseFirestore.instance
+        .collection('galeri')
+        .snapshots()
+        .listen((snapGaleri) {
+      if (mounted) {
+        setState(() {
+          _jumlahFoto = snapGaleri.docs.length;
+        });
+      }
+    }, onError: (_) {});
   }
 
   @override
