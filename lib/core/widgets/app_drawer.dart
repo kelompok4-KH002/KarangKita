@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_constants.dart';
 import '../../autentikasi/layanan/pengalihan_role.dart';
+import '../../bantuan/halaman_bantuan_faq.dart';
 import '../../iuran/halaman/halaman_iuran.dart';
+import '../../pengaturan/halaman_pengaturan.dart';
 import '../../pengurus/halaman/halaman_panel_pengurus.dart';
 
 // Navigation Drawer Interaktif Sesuai Usability & Mockup
@@ -12,6 +14,7 @@ class AppDrawer extends StatelessWidget {
   final String namaPengguna;
   final String peran;
 
+  // Konstruktor AppDrawer
   const AppDrawer({
     super.key,
     required this.activeIndex,
@@ -20,6 +23,7 @@ class AppDrawer extends StatelessWidget {
     this.peran = 'Ketua / Pengurus Utama',
   });
 
+  // Fungsi dialog untuk mengonfirmasi tindakan keluar/logout pengguna
   void _tampilkanDialogKonfirmasiLogout(BuildContext context) {
     showDialog(
       context: context,
@@ -54,6 +58,7 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
+  // Fungsi build utama untuk menyusun tampilan menu Navigation Drawer
   @override
   Widget build(BuildContext context) {
     return Drawer(
@@ -161,8 +166,11 @@ class AppDrawer extends StatelessWidget {
                   title: const Text('Bantuan & FAQ', style: TextStyle(fontSize: 14)),
                   onTap: () {
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Halaman Bantuan & FAQ')),
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const HalamanBantuanFaq(),
+                      ),
                     );
                   },
                 ),
@@ -171,8 +179,14 @@ class AppDrawer extends StatelessWidget {
                   title: const Text('Pengaturan', style: TextStyle(fontSize: 14)),
                   onTap: () {
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Halaman Pengaturan')),
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => HalamanPengaturan(
+                          namaPengguna: namaPengguna,
+                          peran: peran,
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -200,6 +214,7 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
+  // Helper widget fungsi untuk membangun item ListTile menu pada Drawer
   Widget _buildMenuItem({
     required BuildContext context,
     required IconData icon,
